@@ -36,6 +36,7 @@ warning() { echo -e "${YELLOW}[WARNING]${NC} $1"; }
 read -rp "Target database name: "                      DB_NAME
 read -rp "PostgreSQL port [default: 5433]: "           PG_PORT
 read -rp "Space-separated schema names (e.g. sales inventory finance): " SCHEMAS_INPUT
+read -rp "Of those, schemas whose app user needs CREATE on public (django-pgtrigger, e.g. bulksms; blank = none): " PUBLIC_CREATE_INPUT
 PG_PORT=${PG_PORT:-5433}
 
 [[ "$PG_PORT" =~ ^[0-9]+$ ]] && (( PG_PORT >= 1024 && PG_PORT <= 65535 )) || {
@@ -58,6 +59,15 @@ read -ra SCHEMAS <<< "$SCHEMAS_INPUT"
 for s in "${SCHEMAS[@]}"; do
     [[ "$s" =~ ^[a-z][a-z0-9_]*$ ]] || {
         error "Schema name '$s' must be lowercase alphanumeric/underscore."
+        exit 1
+    }
+done
+
+# Padded string, not an array: an empty array trips `set -u` on older bash.
+PUBLIC_CREATE=" $(echo ${PUBLIC_CREATE_INPUT:-}) "
+for s in ${PUBLIC_CREATE}; do
+    [[ " ${SCHEMAS[*]} " == *" $s "* ]] || {
+        error "'$s' (CREATE on public) is not one of the schemas: ${SCHEMAS[*]}"
         exit 1
     }
 done
@@ -92,6 +102,16 @@ setup_schema() {
     RO_PASSWORD=$(gen_password)
     USER_PASSWORDS["$SCHEMA"]="$APP_PASSWORD"
     READER_PASSWORDS["$SCHEMA"]="$RO_PASSWORD"
+
+    # django-pgtrigger (used by django-pghistory) installs its helper function
+    # in "public" and the compiled trigger SQL in existing migrations names
+    # "public"._pgtrigger_should_ignore, so PGTRIGGER_SCHEMA can't move it.
+    # Since PG15 only the database owner may create in public, so migrate
+    # fails on the first tracked model without this. Opt-in per schema.
+    local PUBLIC_GRANT="-- no CREATE on public for ${APP_USER}"
+    if [[ "${PUBLIC_CREATE}" == *" ${SCHEMA} "* ]]; then
+        PUBLIC_GRANT="GRANT USAGE, CREATE ON SCHEMA public TO ${APP_USER};"
+    fi
 
     log "Setting up schema: ${SCHEMA}..."
 
@@ -155,6 +175,9 @@ GRANT USAGE ON SCHEMA ${SCHEMA} TO ${RW_ROLE}, ${RO_ROLE};
 
 -- CREATE lets the app user run Django migrations (DDL) against its own schema.
 GRANT CREATE ON SCHEMA ${SCHEMA} TO ${APP_USER};
+
+-- django-pgtrigger helper functions live in public (see above).
+${PUBLIC_GRANT}
 
 -- Existing objects
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES    IN SCHEMA ${SCHEMA} TO ${RW_ROLE};
@@ -232,6 +255,9 @@ for SCHEMA in "${SCHEMAS[@]}"; do
     echo -e "  ${BLUE}${SCHEMA}${NC}"
     echo -e "    rw  → ${SCHEMA}_user    (SELECT/INSERT/UPDATE/DELETE)"
     echo -e "    ro  → ${SCHEMA}_reader  (SELECT only)"
+    if [[ "${PUBLIC_CREATE}" == *" ${SCHEMA} "* ]]; then
+        echo -e "    ${YELLOW}+   ${SCHEMA}_user may also CREATE in public (django-pgtrigger)${NC}"
+    fi
 done
 echo ""
 success " Credentials: ${CREDS_FILE}"
