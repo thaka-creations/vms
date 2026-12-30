@@ -19,7 +19,7 @@
 │          │ HTTPRoute       │ HTTPRoute     │ HTTPRoute  │
 │  ┌───────▼───────┐ ┌───────▼───────┐ ┌─────▼─────────┐  │
 │  │ Rancher       │ │ prod          │ │ sandbox       │  │
-│  │ cattle-system │ │ 8cpu/8Gi, 50  │ │ 2cpu/2Gi, 20  │  │
+│  │ cattle-system │ │ 40cpu/40Gi, 65│ │ 2cpu/2Gi, 20  │  │
 │  │               │ │ default-deny  │ │ default-deny  │  │
 │  └───────────────┘ └───────────────┘ └───────────────┘  │
 │  cert-manager (Let's Encrypt, HTTP-01 via the Gateway)  │
@@ -146,11 +146,11 @@ Traffic between `prod` and `sandbox` stays blocked. **Outbound traffic is also b
 
 | | prod | sandbox |
 |---|---|---|
-| CPU request limit | 4 cores | 1 core |
-| CPU hard limit | 8 cores | 2 cores |
-| Memory request limit | 4 Gi | 1 Gi |
-| Memory hard limit | 8 Gi | 2 Gi |
-| Max pods | 50 | 20 |
+| CPU request limit | 6 cores | 1 core |
+| CPU hard limit | 40 cores | 2 cores |
+| Memory request limit | 20 Gi | 1 Gi |
+| Memory hard limit | 40 Gi | 2 Gi |
+| Max pods | 65 | 20 |
 | Default container CPU | 500m | 250m |
 | Default container memory | 256 Mi | 128 Mi |
 

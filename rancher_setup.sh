@@ -841,11 +841,12 @@ metadata:
   namespace: prod
 spec:
   hard:
-    requests.cpu: "4"
-    requests.memory: 4Gi
-    limits.cpu: "8"
-    limits.memory: 8Gi
-    pods: "50"
+    # The live figures: re-running the script must not shrink prod. The node takes 110 pods and other namespaces use about 35.
+    requests.cpu: "6"
+    requests.memory: 20Gi
+    limits.cpu: "40"
+    limits.memory: 40Gi
+    pods: "65"
 ---
 apiVersion: v1
 kind: ResourceQuota
